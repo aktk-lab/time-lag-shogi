@@ -1,0 +1,564 @@
+<!doctype html>
+
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>時間差将棋 – 単一HTML（スマホ対応・対CPU）</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1e2230;
+      --accent: #5ab3ff;
+      --accent-2: #82d173;
+      --danger: #ff6b6b;
+      --text: #e5e7eb;
+      --muted: #9aa3b2;
+      --grid: #2a3142;
+      --hi: rgba(130, 209, 115, 0.35);
+      --hint: rgba(90,179,255,0.18);
+      --dorm: 0.45;
+      --square-size: min(9.8vw, 52px);
+      --radius: 14px;
+      --shadow: 0 12px 30px rgba(0,0,0,.4);
+    }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, "Hiragino Kaku Gothic ProN", Meiryo, sans-serif; }
+    body { margin: 0; display: grid; grid-template-rows: auto 1fr auto; }
+    header { padding: 10px 14px; display:flex; gap:8px; align-items:center; justify-content:space-between; background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0)); position: sticky; top: 0; z-index: 10; }
+    header .title { font-weight: 700; letter-spacing: .02em; }
+    header .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    button, select { background: var(--panel); color: var(--text); border: 1px solid #2b3242; padding: 8px 10px; border-radius: 10px; font-size: 14px; box-shadow: var(--shadow); }
+    button:hover { filter: brightness(1.08); }
+    button:active { transform: translateY(1px); }
+    button.small { padding: 6px 8px; font-size: 13px; }#app { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 6px 10px 16px; }
+
+.board-wrap { display:grid; gap:12px; align-items:center; justify-items:center; }
+.info-bar { display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; color: var(--muted); font-size: 13px; }
+
+.board { position: relative; width: calc(var(--square-size) * 9); height: calc(var(--square-size) * 9); background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.grid { position:absolute; inset: 0; display:grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); }
+.cell { border: 1px solid var(--grid); position: relative; touch-action: manipulation; }
+.cell .dot { position: absolute; width: 28%; height: 28%; border-radius: 999px; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--hint); box-shadow: 0 0 0 2px rgba(255,255,255,0.08) inset; }
+.cell .capture { position:absolute; inset: 6%; border:2px solid var(--hint); border-radius: 10px; box-shadow: 0 0 0 2px rgba(255,255,255,0.08) inset; }
+.cell.last-move { background: rgba(255,255,255,0.04); }
+
+.piece { position: absolute; inset: 2px; display:flex; align-items:center; justify-content:center; border-radius: 10px; font-weight: 700; letter-spacing: .06em; font-size: calc(var(--square-size) * 0.52); user-select: none; }
+.piece.S { background: linear-gradient(180deg, #f1c27d, #e0a85f); color: #121212; text-shadow: 0 1px 0 rgba(255,255,255,.3); }
+.piece.G { background: linear-gradient(180deg, #d4e1f5, #a7c4f7); color: #0b1a2a; transform: rotate(180deg); text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+.piece.promoted { background: linear-gradient(180deg, #f7b4b4, #f06c6c); color: #1d1111; }
+.piece.dormant { opacity: var(--dorm); outline: 2px dashed rgba(255,255,255,.18); }
+.sel { outline: 3px solid var(--accent); box-shadow: 0 0 0 3px rgba(90,179,255,0.25) inset; }
+
+.hands { display:grid; grid-template-columns: 1fr; gap:8px; width: calc(var(--square-size) * 9); }
+.hand { display:flex; gap:6px; align-items:center; flex-wrap: wrap; background: var(--panel-2); padding: 8px; border-radius: var(--radius); box-shadow: var(--shadow); }
+.hand .hitem { background: #22283a; border:1px solid #2b3242; padding: 6px 8px; border-radius: 10px; display:flex; align-items:center; gap:6px; font-weight:700; cursor: pointer; user-select: none; }
+.hand .hitem.disabled { opacity: .4; pointer-events: none; }
+.hitem .glyph { font-size: 18px; }
+.hitem .cnt { padding: 1px 6px; background: #0f1525; border-radius: 999px; font-size: 12px; color: #a9b4c6; border:1px solid #273049; }
+
+.status { text-align:center; color: var(--text); font-weight:700; font-size: 16px; }
+.status .check { color: var(--danger); font-weight: 800; }
+
+.toolbar { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; z-index: 20; }
+.modal.active { display:flex; }
+.dialog { width: min(92vw, 420px); background: var(--panel-2); border:1px solid #2b3242; padding: 18px; border-radius: 14px; box-shadow: var(--shadow); }
+.dialog h3 { margin: 0 0 10px; font-size: 18px; }
+.row { display:flex; gap:10px; }
+
+footer { padding: 10px; color: var(--muted); text-align:center; font-size: 12px; }
+a { color: var(--accent); text-decoration: none; }
+
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">時間差将棋 <span style="color:var(--muted); font-weight:400; font-size:12px;">（単一HTML・スマホ向け・対CPU）</span></div>
+    <div class="controls">
+      <button id="btnNew" class="small">新規対局</button>
+      <select id="selSide" title="先後">
+        <option value="S">あなた＝先手</option>
+        <option value="G">あなた＝後手</option>
+      </select>
+      <select id="selLevel" title="強さ">
+        <option value="1">弱い</option>
+        <option value="2" selected>ふつう</option>
+        <option value="3">強い</option>
+      </select>
+      <button id="btnHelp" class="small">ルール</button>
+    </div>
+  </header>  <div id="app">
+    <div class="board-wrap">
+      <div class="status" id="status">読み込み中…</div>
+      <div class="board" id="board">
+        <div class="grid" id="grid"></div>
+      </div>
+      <div class="info-bar" id="info"></div>
+      <div class="hands">
+        <div class="hand" id="handTop"></div>
+        <div class="hand" id="handBottom"></div>
+      </div>
+      <div class="toolbar">
+        <button id="btnUndo" class="small">1手戻す</button>
+        <button id="btnSwap" class="small">先後入替</button>
+        <button id="btnPass" class="small">パス（デバッグ）</button>
+      </div>
+    </div>
+  </div>  <div class="modal" id="modal">
+    <div class="dialog">
+      <h3 id="modalTitle">成りますか？</h3>
+      <div class="row" style="justify-content:flex-end; margin-top:10px;">
+        <button id="btnPromote">成る</button>
+        <button id="btnNoPromote">成らない</button>
+      </div>
+    </div>
+  </div>  <footer>
+    スマホ1枚HTML。配布なし・ローカル利用想定。© あなたの発想 / 実装協力: ChatGPT
+  </footer>  <script>
+  // ======== 基本型 ========
+  const S = 'S'; // 先手
+  const G = 'G'; // 後手
+  const TYPES = { OU:'OU', HI:'HI', KA:'KA', KI:'KI', GI:'GI', KE:'KE', KY:'KY', FU:'FU',
+                  RY:'RY', UM:'UM', NG:'NG', NK:'NK', NY:'NY', TO:'TO' };
+  const PROMOTE_FROM = { FU:'TO', KY:'NY', KE:'NK', GI:'NG', KA:'UM', HI:'RY' };
+  const UNPROMOTE = { TO:'FU', NY:'KY', NK:'KE', NG:'GI', UM:'KA', RY:'HI' };
+  const GLYPH = { OU:'玉', HI:'飛', KA:'角', KI:'金', GI:'銀', KE:'桂', KY:'香', FU:'歩', RY:'竜', UM:'馬', NG:'全', NK:'圭', NY:'杏', TO:'と' };
+  const PIECE_VALUE = { OU: 1000000, HI: 1000, KA: 900, KI: 600, GI: 500, KE: 350, KY: 300, FU: 100, RY: 1200, UM: 1100, NG: 600, NK: 600, NY: 600, TO: 600 };
+  const DIRS = {
+    rook: [[1,0],[-1,0],[0,1],[0,-1]],
+    bishop: [[1,1],[1,-1],[-1,1],[-1,-1]],
+  };
+
+  let pieceSeq = 1;
+
+  function deepClone(obj){ return structuredClone(obj); }
+  function enemy(p){ return p===S?G:S; }
+  function inBounds(x,y){ return x>=0 && x<9 && y>=0 && y<9; }
+  function zone(p,y){ return p===S ? y<=2 : y>=6; } // 成りゾーン
+  function lastRanks(p){ return p===S ? 0 : 8; }
+  function lastTwoRanks(p){ return p===S ? [0,1] : [7,8]; }
+
+  // 状態
+  function newState(){
+    const board = Array.from({length:9},()=>Array(9).fill(null));
+    const hands = { [S]:{FU:0,KY:0,KE:0,GI:0,KI:0,KA:0,HI:0}, [G]:{FU:0,KY:0,KE:0,GI:0,KI:0,KA:0,HI:0} };
+    const pieces = {}; // id -> piece
+    function add(x,y,owner,type){ const id = 'p'+(pieceSeq++); const pc = {id, x,y, owner, type, dormant:false}; board[y][x]=pc; pieces[id]=pc; }
+    // 初期配置（先手下段）
+    const back = [TYPES.KY,TYPES.KE,TYPES.GI,TYPES.KI,TYPES.OU,TYPES.KI,TYPES.GI,TYPES.KE,TYPES.KY];
+    for(let x=0;x<9;x++) add(x,8,S,back[x]);
+    add(1,7,S,TYPES.KA); add(7,7,S,TYPES.HI);
+    for(let x=0;x<9;x++) add(x,6,S,TYPES.FU);
+    // 後手
+    for(let x=0;x<9;x++) add(x,0,G,back[x]);
+    add(7,1,G,TYPES.KA); add(1,1,G,TYPES.HI);
+    for(let x=0;x<9;x++) add(x,2,G,TYPES.FU);
+
+    return { board, hands, pieces, sideToMove:S, lastMove:null, history:[], ply:1 };
+  }
+
+  // 開始時：自軍Dormant→Active
+  function startTurn(st){
+    for(const id in st.pieces){ const p = st.pieces[id]; if(p && p.owner===st.sideToMove) p.dormant=false; }
+  }
+
+  // 利き（Activeのみ）
+  function computeAttackMap(st, by){
+    const atk = Array.from({length:9},()=>Array(9).fill(false));
+    for(const id in st.pieces){ const p = st.pieces[id]; if(!p || p.owner!==by) continue; if(p.x==null) continue; if(p.dormant) continue;
+      const moves = genPseudoMovesForPiece(st, p, true); // capture squares like normal
+      for(const m of moves){ if(m.to) atk[m.to.y][m.to.x]=true; }
+    }
+    return atk;
+  }
+
+  function kingSquare(st, side){ for(const id in st.pieces){ const p=st.pieces[id]; if(p && p.owner===side && p.type===TYPES.OU) return {x:p.x,y:p.y}; } return null; }
+
+  // 疑似合法手（自玉の安全未検証）
+  function genPseudoMovesForPiece(st, p, forAttack=false){
+    const out = [];
+    if(p.x==null) return out; // in hand handled elsewhere
+    const sgn = p.owner===S? -1 : +1;
+    const addStep = (dx,dy)=>{ const x=p.x+dx, y=p.y+dy; if(!inBounds(x,y)) return; const t=st.board[y][x]; if(!t) out.push({from:{x:p.x,y:p.y}, to:{x,y}}); else if(t.owner!==p.owner) out.push({from:{x:p.x,y:p.y}, to:{x,y}}); };
+    const addRays = (dirs)=>{ for(const [dx,dy] of dirs){ let x=p.x+dx, y=p.y+dy; while(inBounds(x,y)){ const t=st.board[y][x]; out.push({from:{x:p.x,y:p.y}, to:{x,y}}); if(t) break; x+=dx; y+=dy; } } };
+
+    switch(p.type){
+      case TYPES.FU: addStep(0, sgn); break;
+      case TYPES.KY: addRays([[0,sgn]]); break;
+      case TYPES.KE: addStep(-1, 2*sgn); addStep(1, 2*sgn); break;
+      case TYPES.GI:
+        addStep(-1, sgn); addStep(0, sgn); addStep(1, sgn); addStep(-1, -sgn); addStep(1, -sgn); break;
+      case TYPES.KI: case TYPES.TO: case TYPES.NY: case TYPES.NK: case TYPES.NG:
+        addStep(-1, sgn); addStep(0, sgn); addStep(1, sgn); addStep(-1, 0); addStep(1, 0); addStep(0, -sgn); break;
+      case TYPES.KA: addRays(DIRS.bishop); break;
+      case TYPES.HI: addRays(DIRS.rook); break;
+      case TYPES.UM: addRays(DIRS.bishop); addStep(1,0); addStep(-1,0); addStep(0,1); addStep(0,-1); break;
+      case TYPES.RY: addRays(DIRS.rook); addStep(1,1); addStep(1,-1); addStep(-1,1); addStep(-1,-1); break;
+      case TYPES.OU:
+        for(const dx of [-1,0,1]) for(const dy of [-1,0,1]) if(dx||dy) addStep(dx,dy); break;
+    }
+
+    // 同一マス上の自駒は除去（上で入ってないが保険）
+    return out.filter(m=>{ const t=st.board[m.to.y][m.to.x]; return !t || t.owner!==p.owner; });
+  }
+
+  function promotable(type){ return PROMOTE_FROM[type]!=null; }
+  function mustPromote(p, toY){
+    if(p.type===TYPES.FU || p.type===TYPES.KY){ return toY===lastRanks(p.owner); }
+    if(p.type===TYPES.KE){ const [a,b]=lastTwoRanks(p.owner); return (toY===a || toY===b); }
+    return false;
+  }
+
+  function genAllLegalMoves(st, side){
+    // 1) 盤上の駒の移動
+    const res = [];
+    for(const id in st.pieces){ const p=st.pieces[id]; if(!p || p.owner!==side) continue; if(p.x==null) continue;
+      const pseudo = genPseudoMovesForPiece(st,p);
+      for(const m of pseudo){
+        const to = m.to; const promZone = zone(p.owner, p.y) || zone(p.owner, to.y);
+        const must = mustPromote(p, to.y);
+        if(promotable(p.type) && promZone){
+          if(must){ const move = {from:m.from, to:m.to, promote:true, pieceId:p.id}; if(isMoveLegal(st, side, move)) res.push(move); }
+          else{
+            const m1 = {from:m.from, to:m.to, promote:false, pieceId:p.id}; if(isMoveLegal(st, side, m1)) res.push(m1);
+            const m2 = {from:m.from, to:m.to, promote:true, pieceId:p.id}; if(isMoveLegal(st, side, m2)) res.push(m2);
+          }
+        } else{
+          const move = {from:m.from, to:m.to, promote:false, pieceId:p.id}; if(isMoveLegal(st, side, move)) res.push(move);
+        }
+      }
+    }
+    // 2) 打ち駒
+    const hand = st.hands[side];
+    for(const t of [TYPES.HI,TYPES.KA,TYPES.KI,TYPES.GI,TYPES.KE,TYPES.KY,TYPES.FU]){
+      if((hand[baseType(t)]||0)<=0) continue;
+      for(let y=0;y<9;y++) for(let x=0;x<9;x++){
+        if(st.board[y][x]) continue;
+        if(!dropAllowed(st, side, t, x, y)) continue;
+        const move = { from:null, to:{x,y}, dropType:t, promote:false };
+        if(isMoveLegal(st, side, move)) res.push(move);
+      }
+    }
+    return res;
+  }
+
+  function baseType(t){ return UNPROMOTE[t] ? UNPROMOTE[t] : t; }
+
+  function dropAllowed(st, side, t, x, y){
+    // 行き所のない駒の打ち禁止
+    if(t===TYPES.FU || t===TYPES.KY){ if(y===lastRanks(side)) return false; }
+    if(t===TYPES.KE){ const [a,b]=lastTwoRanks(side); if(y===a||y===b) return false; }
+    // 二歩
+    if(t===TYPES.FU){ for(let yy=0; yy<9; yy++){ const pc = st.board[yy][x]; if(pc && pc.owner===side && pc.type===TYPES.FU) return false; } }
+    return true; // 打ち歩詰めはこのバリアントでは実質発生しない（利き遅延のため）
+  }
+
+  function isMoveLegal(st, side, move){
+    // 適用後に自玉が相手Active利きに晒されていないこと
+    const ns = applyMoveCloned(st, side, move);
+    if(!ns) return false;
+    const myK = kingSquare(ns, side);
+    const oppAtk = computeAttackMap(ns, enemy(side));
+    if(myK && oppAtk[myK.y][myK.x]) return false;
+    return true;
+  }
+
+  function applyMoveCloned(st, side, move){ const ns = deepClone(st); return applyMoveInPlace(ns, side, move) ? ns : null; }
+
+  function applyMoveInPlace(st, side, move){
+    if(move.from){ // 盤上移動
+      const p = st.board[move.from.y][move.from.x]; if(!p || p.owner!==side) return false;
+      // 捕獲
+      const tgt = st.board[move.to.y][move.to.x];
+      if(tgt){ if(tgt.owner===side) return false; // 自駒占有
+        // 持ち駒化（不成化）
+        const bt = baseType(tgt.type); st.hands[side][bt] = (st.hands[side][bt]||0) + 1;
+        // 盤面から除去
+        delete st.pieces[tgt.id]; st.board[move.to.y][move.to.x] = null;
+      }
+      // 移動
+      st.board[p.y][p.x] = null; p.x = move.to.x; p.y = move.to.y; st.board[p.y][p.x] = p;
+      // 成り
+      if(move.promote){ const toType = PROMOTE_FROM[p.type]; if(toType) p.type = toType; }
+      // 今動かした駒はDormant
+      p.dormant = true;
+      st.lastMove = { from: move.from, to: move.to, promote: !!move.promote, piece: displayName(p), mover: side };
+    } else { // 打ち
+      const t = move.dropType; if((st.hands[side][t]||0)<=0) return false;
+      if(st.board[move.to.y][move.to.x]) return false;
+      const id = 'p'+(pieceSeq++);
+      const pc = { id, x: move.to.x, y: move.to.y, owner: side, type: t, dormant: true };
+      st.hands[side][t]--; st.board[pc.y][pc.x]=pc; st.pieces[id]=pc;
+      st.lastMove = { from: null, to: move.to, promote:false, piece: GLYPH[t], mover: side };
+    }
+    // 手番交代
+    st.sideToMove = enemy(side);
+    st.ply++;
+    return true;
+  }
+
+  // ======== 評価 & 探索（簡易） ========
+  function evaluate(st, pov){
+    // 素材 + 活性ボーナス + 王手安全
+    let score = 0;
+    for(const id in st.pieces){ const p=st.pieces[id]; if(!p || p.x==null) continue; let v = PIECE_VALUE[p.type]||0; if(p.dormant) v *= 0.98; else v *= 1.02; score += (p.owner===pov? +v : -v); }
+    // 持ち駒
+    for(const side of [S,G]){ for(const t of Object.keys(st.hands[side])){ const cnt = st.hands[side][t]; const val = PIECE_VALUE[t]||0; score += (side===pov? +val*cnt*0.9 : -val*cnt*0.9); } }
+    // 王手ペナルティ
+    const myK = kingSquare(st, pov); const oppAtk = computeAttackMap(st, enemy(pov)); if(myK && oppAtk[myK.y][myK.x]) score -= 300;
+    const opK = kingSquare(st, enemy(pov)); const myAtk = computeAttackMap(st, pov); if(opK && myAtk[opK.y][opK.x]) score += 220; // 王手（Active駒のみ）
+    return score;
+  }
+
+  function aiMove(state, msLimit=800, depthBase=2){
+    // 反復深化（簡易）
+    const side = state.sideToMove; const startT = performance.now(); let best=null; let bestScore = -Infinity;
+    const maxDepth = depthBase + (msLimit>1000?1:0);
+    // 手生成 & 簡易並べ替え
+    let moves = genAllLegalMoves(state, side);
+    moves = orderMoves(state, moves, side);
+
+    function search(st, depth, alpha, beta, pov){
+      // 手番開始のActive化（探索ノードごとに）
+      startTurn(st);
+      const ksq = kingSquare(st, pov); const oppAtk = computeAttackMap(st, enemy(pov));
+      // 合法手ゼロか、深さ終了
+      if(depth===0){ return evaluate(st, side); }
+
+      let bestLocal = -Infinity;
+      let any=false;
+      let childMoves = genAllLegalMoves(st, pov);
+      childMoves = orderMoves(st, childMoves, pov);
+      if(childMoves.length===0){
+        // 合法手ゼロ：詰み/ステイル
+        if(ksq && oppAtk[ksq.y][ksq.x]) return -999999 + (100 - depth); // 詰まされ
+        return 0; // 千日手/手なしは引き分け評価（簡易）
+      }
+      for(const mv of childMoves){
+        const ns = applyMoveCloned(st, pov, mv);
+        if(!ns) continue; any=true;
+        const val = -search(ns, depth-1, -beta, -alpha, enemy(pov));
+        if(val>bestLocal){ bestLocal=val; }
+        if(val>alpha){ alpha=val; if(depth===maxDepth){ best = mv; bestScore=val; } }
+        if(alpha>=beta) break; // βカット
+        if(performance.now()-startT > msLimit) break; // 時間制限
+      }
+      if(!any) return -999999 + (100 - depth);
+      return bestLocal;
+    }
+
+    for(let d=1; d<=maxDepth; d++){
+      const st = deepClone(state);
+      const val = search(st, d, -Infinity, Infinity, side);
+      if(performance.now()-startT > msLimit) break;
+    }
+    return best || moves[Math.floor(Math.random()*moves.length)] || null;
+  }
+
+  function orderMoves(st, moves, side){
+    return moves.slice().sort((a,b)=>{
+      const score = (m)=>{
+        const to = m.to; const from = m.from; let s=0;
+        if(from){ const p = st.board[from.y][from.x]; const cap = st.board[to.y][to.x]; if(cap) s += (PIECE_VALUE[cap.type]||0) - (PIECE_VALUE[p.type]||0)*0.1; if(m.promote) s+=40; }
+        else { s += 10; }
+        return -s; // 小さい順→大きい順に
+      };
+      return score(a)-score(b);
+    });
+  }
+
+  // ======== UI ========
+  const gridEl = document.getElementById('grid');
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  const infoEl = document.getElementById('info');
+  const handTop = document.getElementById('handTop');
+  const handBot = document.getElementById('handBottom');
+  const btnNew = document.getElementById('btnNew');
+  const btnUndo = document.getElementById('btnUndo');
+  const btnHelp = document.getElementById('btnHelp');
+  const btnSwap = document.getElementById('btnSwap');
+  const btnPass = document.getElementById('btnPass');
+  const selSide = document.getElementById('selSide');
+  const selLevel = document.getElementById('selLevel');
+
+  const modal = document.getElementById('modal');
+  const btnPromote = document.getElementById('btnPromote');
+  const btnNoPromote = document.getElementById('btnNoPromote');
+
+  let humanSide = localStorage.getItem('tls_side')||S;
+  selSide.value = humanSide;
+  let aiLevel = +(localStorage.getItem('tls_level')||2);
+  selLevel.value = String(aiLevel);
+
+  let state = newState();
+  let selected = null; // {from, id} or {dropType}
+  let legalTargets = []; // list of moves for selected
+
+  function reset(){ pieceSeq=1; state = newState(); selected=null; legalTargets=[]; state.sideToMove = S; state.history=[]; drawAll(); maybeAITurn(); }
+
+  function toggleSide(){ humanSide = (humanSide===S?G:S); selSide.value = humanSide; localStorage.setItem('tls_side', humanSide); drawAll(); maybeAITurn(); }
+
+  function setLevel(lv){ aiLevel = lv; localStorage.setItem('tls_level', String(aiLevel)); }
+
+  btnNew.onclick = reset;
+  btnUndo.onclick = ()=>{ undo(); };
+  btnHelp.onclick = ()=>{ alert('時間差ルール:\n\n・自分の手番開始時に自軍の駒はすべて「有効化」されます。\n・その手で動かした（または打った）駒は、その手では利きが「無効（Dormant）」になり、次の自分手番開始まで利きがありません。\n・王手・詰みなどの判定は、相手の「有効（Active）」な駒の利きのみで行います。\n・持ち駒、成り、二歩などは通常の将棋に準拠。\n\nコツ：今の一手では効かない駒をどう配置して、次の手番に備えるかがカギ！'); };
+  btnSwap.onclick = toggleSide;
+  btnPass.onclick = ()=>{ // デバッグ用：パスして手番交代
+    state.sideToMove = enemy(state.sideToMove); drawAll(); maybeAITurn();
+  };
+  selSide.onchange = (e)=>{ humanSide = selSide.value; localStorage.setItem('tls_side', humanSide); drawAll(); maybeAITurn(); };
+  selLevel.onchange = (e)=>{ setLevel(+selLevel.value); };
+
+  function undo(){ const rec = state.history.pop(); if(!rec){ return; } state = rec; drawAll(); }
+
+  function pushHistory(){ state.history.push(deepClone(state)); if(state.history.length>64) state.history.shift(); }
+
+  function maybeAITurn(){
+    if(state.sideToMove!==humanSide){
+      statusEl.textContent = '思考中…';
+      // ターン開始で有効化
+      startTurn(state);
+      setTimeout(()=>{
+        const ms = aiLevel===1? 400 : aiLevel===2? 900 : 1400;
+        const depth = aiLevel===1? 2 : aiLevel===2? 2 : 3;
+        const mv = aiMove(state, ms, depth);
+        if(!mv){ statusEl.textContent='（投了）'; return; }
+        pushHistory();
+        applyMoveInPlace(state, state.sideToMove, mv);
+        drawAll();
+        maybeAITurn();
+      }, 50);
+    } else {
+      startTurn(state); // 人間の手番開始
+      drawAll();
+    }
+  }
+
+  function drawAll(){
+    // ステータス
+    const oppAtk = computeAttackMap(state, enemy(state.sideToMove));
+    const ksq = kingSquare(state, state.sideToMove);
+    const inCheck = ksq && oppAtk[ksq.y][ksq.x];
+    statusEl.innerHTML = (state.sideToMove===humanSide? 'あなたの手番' : 'CPUの手番') + (inCheck? ' — <span class="check">王手！</span>' : '');
+
+    // 盤
+    gridEl.innerHTML = '';
+    for(let vy=0; vy<9; vy++){
+      for(let vx=0; vx<9; vx++){
+        const {x,y} = view2model(vx,vy);
+        const cell = document.createElement('div'); cell.className='cell'; cell.dataset.x=vx; cell.dataset.y=vy;
+        if(state.lastMove && state.lastMove.to && state.lastMove.to.x===x && state.lastMove.to.y===y){ cell.classList.add('last-move'); }
+        cell.onclick = ()=> onCellTap(vx,vy);
+        // piece
+        const p = state.board[y][x];
+        if(p){ const el = document.createElement('div'); el.className = 'piece '+p.owner + (isPromoted(p.type)?' promoted':'') + (p.dormant?' dormant':''); el.textContent = GLYPH[p.type];
+          if(selected && selected.from && selected.from.x===x && selected.from.y===y) el.classList.add('sel');
+          cell.appendChild(el);
+        }
+        // targets
+        for(const m of legalTargets){ if(m.to && m.to.x===x && m.to.y===y){ const mark = document.createElement('div'); if(state.board[y][x]) mark.className='capture'; else mark.className='dot'; cell.appendChild(mark); } }
+        gridEl.appendChild(cell);
+      }
+    }
+
+    // 持ち駒
+    drawHands();
+
+    // 情報
+    infoEl.textContent = `手数 ${state.ply} ／ ${state.sideToMove===S?'先手':'後手'}番`;
+  }
+
+  function drawHands(){
+    handTop.innerHTML = ''; handBot.innerHTML='';
+    const top = (humanSide===S)? G : S; const bot = humanSide;
+    const make = (side, parent)=>{
+      const order = [TYPES.HI,TYPES.KA,TYPES.KI,TYPES.GI,TYPES.KE,TYPES.KY,TYPES.FU];
+      for(const t of order){ const cnt = state.hands[side][t]||0; const div = document.createElement('div'); div.className='hitem'+(cnt<=0?' disabled':'');
+        div.innerHTML = `<span class="glyph">${GLYPH[t]}</span><span class="cnt">${cnt}</span>`;
+        if(side===state.sideToMove && side===humanSide && cnt>0){ div.onclick = ()=> selectDrop(t); }
+        parent.appendChild(div);
+      }
+    };
+    make(top, handTop); make(bot, handBot);
+  }
+
+  function selectDrop(t){ selected = { from:null, dropType: t }; legalTargets = genAllLegalMoves(state, humanSide).filter(m=>!m.from && m.dropType===t); drawAll(); }
+
+  function isPromoted(t){ return !!UNPROMOTE[t]; }
+
+  function onCellTap(vx,vy){
+    if(state.sideToMove!==humanSide) return; // CPUの番
+    const {x,y} = view2model(vx,vy);
+    const p = state.board[y][x];
+
+    if(selected){
+      // 1) 目的地としてタップ？
+      const mv = legalTargets.find(m=> m.to && m.to.x===x && m.to.y===y);
+      if(mv){
+        // 成り選択
+        if(mv.from){
+          const pc = state.board[mv.from.y][mv.from.x];
+          const must = mustPromote(pc, y);
+          if(promotable(pc.type) && (zone(pc.owner, pc.y) || zone(pc.owner, y)) && !mv.promote){
+            if(must){ mv.promote = true; }
+            else{
+              // 選択UI
+              showPromoteDialog().then(want=>{ mv.promote = !!want; commitMove(mv); });
+              return;
+            }
+          }
+        }
+        commitMove(mv);
+        return;
+      }
+      // 2) 自駒選択を変更
+      if(p && p.owner===humanSide){ selectPiece(x,y); return; }
+      // 3) それ以外はキャンセル
+      selected=null; legalTargets=[]; drawAll();
+      return;
+    }
+
+    // まだ何も選んでいない
+    if(p && p.owner===humanSide){ selectPiece(x,y); }
+  }
+
+  function selectPiece(x,y){
+    selected = { from:{x,y}, id: state.board[y][x].id };
+    const all = genAllLegalMoves(state, humanSide);
+    legalTargets = all.filter(m=> m.from && m.from.x===x && m.from.y===y);
+    drawAll();
+  }
+
+  function commitMove(mv){
+    pushHistory();
+    applyMoveInPlace(state, state.sideToMove, mv);
+    selected=null; legalTargets=[]; drawAll(); maybeAITurn();
+  }
+
+  function showPromoteDialog(){
+    return new Promise(res=>{
+      modal.classList.add('active');
+      const off = ()=>{ modal.classList.remove('active'); btnPromote.onclick=null; btnNoPromote.onclick=null; };
+      btnPromote.onclick = ()=>{ off(); res(true); };
+      btnNoPromote.onclick = ()=>{ off(); res(false); };
+    });
+  }
+
+  // 表示座標 <-> 内部座標
+  function view2model(vx,vy){
+    if(humanSide===S) return {x:vx, y:vy};
+    return { x: 8-vx, y: 8-vy };
+  }
+
+  // 駒ラベル（棋譜メモ）
+  function displayName(p){ return GLYPH[p.type]; }
+
+  // 初期描画 & 開始
+  reset();
+
+  </script></body>
+</html>
